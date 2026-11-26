@@ -8,8 +8,9 @@ export const NO_PERSONAL_INFO = "Please don't include anyone's name, email or ph
 /**
  * Where a visitor sends an addition or correction for a club: the feedback form with the
  * club, the kind of update and a short answer template prefilled (ADR 0035), or an email.
- * Nothing a visitor sends changes the data directly; a person reviews each answer and
- * records it as a claim with its source (CLAUDE.md §14).
+ * Nothing a visitor sends changes the data directly: `submissions pull` imports each answer,
+ * turns one that fills a blank into a community claim, and leaves the rest for a person
+ * (CLAUDE.md §14, ADR 0052).
  */
 export function contributeHref(
   club: { name: string; slug: string },

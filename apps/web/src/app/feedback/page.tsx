@@ -10,7 +10,7 @@ import { contactEmail, contributeFormUrl, feedbackFormUrl } from "@/lib/site";
 
 export const metadata: Metadata = pageMetadata({
   title: "Feedback",
-  description: "Add or correct a club's details, or tell us what to fix or add on hclubs. A person reads every answer.",
+  description: "Add or correct a club's details, or tell us what to fix or add on hclubs. New details usually show within a day.",
   path: "/feedback/",
 });
 

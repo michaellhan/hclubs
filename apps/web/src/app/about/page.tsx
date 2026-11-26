@@ -38,7 +38,7 @@ export default async function AboutPage() {
         {SITE_NAME} is a student-built guide to {all} Harvard clubs: what each one does, how to join, and when.{" "}
         {clubs < all ? `The directory shows the ${clubs} that have more than a name. ` : null}
         Everything comes from public pages (club websites, Harvard pages, student newspapers) and from students&apos;
-        suggestions, which a person checks first.
+        suggestions. A suggestion that fills in a missing detail can show on its own; a person checks any that would change what a page says.
       </p>
       <p>
         It&apos;s independent and not affiliated with or endorsed by Harvard. Being listed doesn&apos;t mean a club is

@@ -36,7 +36,7 @@ export function SendButton({
       <div role="status" className="space-y-1 text-sm">
         <p className="font-medium text-stone-900 dark:text-stone-100">Sent. Thank you!</p>
         <p className="text-stone-600 dark:text-stone-400">
-          {sent ?? "A person reads every message before anything changes on the site."}
+          {sent ?? "New details usually show within a day. A person checks anything that changes what a page says."}
         </p>
       </div>
     );

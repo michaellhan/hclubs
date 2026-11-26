@@ -184,8 +184,8 @@ export function ClubPicker({
 
 /**
  * The officer's update form (ADR 0045). Answers become "Label: value" lines for the shared
- * contribution form, sent from the page (`SendButton`); a person reviews them field by
- * field. Nothing is stored.
+ * contribution form, sent from the page (`SendButton`); answers that fill a blank go live
+ * on their own and a person reviews the rest, field by field (ADR 0052). Nothing is stored.
  */
 export function OfficerForm({
   clubs,

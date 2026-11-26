@@ -19,8 +19,8 @@ const external = { target: "_blank", rel: "noopener noreferrer" } as const;
 /**
  * Clubs that need help, by completeness tier (ADR 0032): "name only" (nothing beyond the
  * College directory's listing) and "sparse" with no description or official channel. Each
- * links to the prefilled contribution form; a person reviews every response before it
- * becomes a claim (CLAUDE.md §14, ADR 0027).
+ * links to the prefilled contribution form; an answer that fills a blank becomes a community
+ * claim on its own, and a person reviews the rest (CLAUDE.md §14, ADRs 0027 and 0052).
  */
 export default async function ContributePage() {
   const index = await getStaticIndex(db(), new Date());

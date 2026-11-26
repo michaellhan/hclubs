@@ -11,7 +11,7 @@ import { clubManagerFormUrl, contactEmail, contributeFormUrl } from "@/lib/site"
 export const metadata: Metadata = pageMetadata({
   title: "For club officers",
   description:
-    "Run a Harvard club? Tell students how to join, when you recruit and how much time it takes. A person reviews every update.",
+    "Run a Harvard club? Tell students how to join, when you recruit and how much time it takes. New details usually show within a day.",
   path: "/for-clubs/",
 });
 
