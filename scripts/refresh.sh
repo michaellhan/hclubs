@@ -4,10 +4,10 @@
 #
 #   scripts/refresh.sh [--weekly] [--no-publish]
 #
-# Daily: re-crawl what's due (pages older than a week; joining/recruiting pages and
-# application forms after 20 h during recruiting season), grounded LLM extraction on
-# changed pages only (capped by REFRESH_LLM_BUDGET, default $1; cached pages are free),
-# reconcile, republish.
+# Daily: pull feedback-form answers (those that only fill a blank go live; ADR 0052),
+# re-crawl what's due (pages older than a week; joining/recruiting pages and application
+# forms after 20 h during recruiting season), grounded LLM extraction on changed pages only
+# (capped by REFRESH_LLM_BUDGET, default $1; cached pages are free), reconcile, republish.
 # --weekly also: new articles from the Harvard Independent and Harvard Political Review
 # (their free site search), link-based club discovery (free), categories for new clubs, and
 # on the first Sunday of the month Instagram follower counts (capped, slow; opt-in with
@@ -92,6 +92,11 @@ trap cleanup EXIT
 before="$(pnpm --silent hci stats 2>/dev/null | grep -E 'claimsTotal|canonicalClubs' || true)"
 # What the site shows now, to report every displayed value the run changes (ADR 0039).
 pnpm --silent hci projection save --name=pre-refresh
+
+# Community answers from the feedback form (ADR 0052): new responses are imported, answers
+# that only fill a blank go live, and the rest are listed here for a person. Skipped when
+# SUBMISSIONS_FEED_URL isn't set; a failure must not stop the refresh.
+pnpm hci submissions pull || echo "submissions pull had errors (exit $?); nothing from the form changed"
 
 llm=(--llm --budget="$budget")
 if [ "$budget" = 0 ] || [ "$budget" = 0.0 ]; then llm=(); fi

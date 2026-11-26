@@ -10,6 +10,14 @@
  * `createHclubsForm` builds the same form from scratch (for a new owner); then put the
  * logged PREFILL_URL in NEXT_PUBLIC_CONTRIBUTE_FORM_URL.
  *
+ * Responses feed for `pnpm hci submissions pull` (ADR 0052), set up once in the same project:
+ *   1. Run `setupResponsesFeed` and approve the prompt; the log shows FEED_KEY.
+ *   2. Deploy → New deployment → Web app. Execute as: Me. Who has access: Anyone. Deploy.
+ *   3. In .env: SUBMISSIONS_FEED_URL=<the web app URL>?key=<FEED_KEY>
+ * The feed returns the responses as CSV (the same columns as the sheet's download) only to a
+ * request carrying the key. After pasting a new version of this file, Deploy → Manage
+ * deployments → edit → Version: New version, so the web app runs the new code.
+ *
  * Keep in sync with the site: every `formOption` in packages/core/src/contribute.ts must
  * be one of CHOICES exactly (a test checks), or Google leaves the question blank. The
  * importer finds columns by the words "club", "kind of update", "details" and "link".
@@ -24,13 +32,13 @@ const DESCRIPTION = [
   "Tell us something about a Harvard club, or about the site. It takes about a minute.",
   "",
   "• Answer only what you know. Estimates are fine; just say so (“about 40 members”).",
-  "• A person checks every answer before anything changes on hclubs.app.",
+  "• Missing info you add can show on hclubs.app within a day. A person checks anything that would change what a club's page already says.",
   "• This form is anonymous. Please don’t include anyone’s name, email or phone number.",
 ].join("\n");
 
 const CONFIRMATION =
-  "Thanks, that helps! A person will check it before anything changes on hclubs.app. " +
-  "You can send another answer below.";
+  "Thanks, that helps! If it fills in something hclubs didn't know, it can show within a day; " +
+  "a person checks anything that changes what's there. You can send another answer below.";
 
 /** Answers to "What kind of update?", most common first. */
 const CHOICES = [
@@ -151,4 +159,45 @@ function createHclubsForm() {
   Logger.log("FORM_URL=" + form.getPublishedUrl());
   Logger.log("PREFILL_URL=" + prefilled);
   Logger.log("EDIT_URL=" + form.getEditUrl());
+}
+
+/** Creates the responses feed's key once (kept in Script Properties) and logs it. */
+function setupResponsesFeed() {
+  const props = PropertiesService.getScriptProperties();
+  let key = props.getProperty("FEED_KEY");
+  if (!key) {
+    key = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, "");
+    props.setProperty("FEED_KEY", key);
+  }
+  // Reading the responses here makes the permission prompt cover what the feed does.
+  Logger.log("Responses so far: " + FormApp.openById(FORM_ID).getResponses().length);
+  Logger.log("FEED_KEY=" + key);
+}
+
+/** The responses as CSV for a request with ?key=FEED_KEY; "forbidden" otherwise. */
+function doGet(e) {
+  const key = PropertiesService.getScriptProperties().getProperty("FEED_KEY");
+  if (!key || !e || !e.parameter || e.parameter.key !== key)
+    return ContentService.createTextOutput("forbidden").setMimeType(ContentService.MimeType.TEXT);
+  const form = FormApp.openById(FORM_ID);
+  const items = form
+    .getItems()
+    .filter((item) => ["TEXT", "PARAGRAPH_TEXT", "MULTIPLE_CHOICE", "LIST", "CHECKBOX"].indexOf(String(item.getType())) !== -1);
+  const cell = (v) => '"' + String(v === undefined || v === null ? "" : v).replace(/"/g, '""') + '"';
+  // Only the questions' answers: never the respondent's email, even if collection is turned on.
+  const rows = [["Timestamp"].concat(items.map((item) => item.getTitle()))];
+  for (const r of form.getResponses()) {
+    const byItem = {};
+    for (const ir of r.getItemResponses()) {
+      const v = ir.getResponse();
+      byItem[ir.getItem().getId()] = Array.isArray(v) ? v.join(", ") : v;
+    }
+    rows.push(
+      [Utilities.formatDate(r.getTimestamp(), "America/New_York", "M/d/yyyy H:mm:ss")].concat(
+        items.map((item) => byItem[item.getId()]),
+      ),
+    );
+  }
+  const csv = rows.map((row) => row.map(cell).join(",")).join("\r\n");
+  return ContentService.createTextOutput(csv).setMimeType(ContentService.MimeType.CSV);
 }

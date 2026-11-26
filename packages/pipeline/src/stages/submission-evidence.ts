@@ -189,27 +189,39 @@ async function classifySource(
   return { sourceType: "public_web", ownerClubId: null };
 }
 
-/** Fetch a submission's source link and look for the accepted value on it. */
-export async function checkSubmissionEvidence(
+/** A submitted URL, fetched like any source and kept as a snapshot. */
+export type FetchedPage =
+  | { ok: false; check: EvidenceCheck }
+  | {
+      ok: true;
+      doc: PageDocument;
+      /** The whole page's text and final URL, before a form is cut to its title and description. */
+      fullText: string;
+      finalUrl: string;
+      base: Required<Pick<EvidenceCheck, "url" | "sourceId" | "snapshotId" | "sourceType" | "tier" | "observedAt">>;
+      fetchedAt: Date;
+    };
+
+/**
+ * Fetch a submitted URL (polite fetcher, robots, immutable snapshot). Social platforms are
+ * never fetched (§21). A form is read as its public title and description only (ADR 0027).
+ */
+export async function fetchSubmittedPage(
   db: Queryable,
-  input: {
-    url: string;
-    clubId: string;
-    fieldKey: FieldKey;
-    value: unknown;
-    fetcher: SourceFetcher;
-    store: SnapshotStore;
-  },
-): Promise<EvidenceCheck> {
+  input: { url: string; clubId: string; fetcher: SourceFetcher; store: SnapshotStore },
+): Promise<FetchedPage> {
   const { url } = input;
   let host: string;
   try {
     host = new URL(url).hostname.toLowerCase();
   } catch {
-    return { url, status: "not_fetched", reason: "not a valid URL" };
+    return { ok: false, check: { url, status: "not_fetched", reason: "not a valid URL" } };
   }
   if (SOCIAL_HOST.test(host))
-    return { url, status: "not_fetched", reason: "social platforms are never fetched (§21); stays student-reported" };
+    return {
+      ok: false,
+      check: { url, status: "not_fetched", reason: "social platforms are never fetched (§21); stays student-reported" },
+    };
 
   const { sourceType, ownerClubId } = await classifySource(db, url, input.clubId);
   const sourceId = await upsertSource(db, { url, sourceType, adapter: "submissions", ownerClubId });
@@ -248,26 +260,53 @@ export async function checkSubmissionEvidence(
     snapshotId,
   });
   if (res.status === "robots_disallowed")
-    return { url, status: "not_fetched", reason: "robots.txt disallows fetching it", sourceId };
+    return { ok: false, check: { url, status: "not_fetched", reason: "robots.txt disallows fetching it", sourceId } };
   if (!snapshotId || !res.body)
-    return { url, status: "fetch_failed", reason: res.error ?? `HTTP ${res.httpStatus ?? "error"}`, sourceId };
+    return {
+      ok: false,
+      check: { url, status: "fetch_failed", reason: res.error ?? `HTTP ${res.httpStatus ?? "error"}`, sourceId },
+    };
 
   const [src] = await db
     .select({ type: schema.source.sourceType, tier: schema.source.trustTier })
     .from(schema.source)
     .where(eq(schema.source.id, sourceId));
-  let doc = htmlToDocument(new TextDecoder().decode(res.body), res.finalUrl);
+  const full = htmlToDocument(new TextDecoder().decode(res.body), res.finalUrl);
   // Forms: only the public title and description, never questions (ADR 0027).
-  if (isFormUrl(res.finalUrl) || isFormUrl(url)) doc = formDescriptionDoc(doc);
-  const base = {
-    url,
-    sourceId,
-    snapshotId,
-    sourceType: (src?.type ?? sourceType) as SourceType,
-    tier: src?.tier ?? 8,
-    observedAt: res.fetchedAt.toISOString(),
+  const doc = isFormUrl(res.finalUrl) || isFormUrl(url) ? formDescriptionDoc(full) : full;
+  return {
+    ok: true,
+    doc,
+    fullText: full.text,
+    finalUrl: res.finalUrl,
+    fetchedAt: res.fetchedAt,
+    base: {
+      url,
+      sourceId,
+      snapshotId,
+      sourceType: (src?.type ?? sourceType) as SourceType,
+      tier: src?.tier ?? 8,
+      observedAt: res.fetchedAt.toISOString(),
+    },
   };
-  const found = findValueOnPage(input.fieldKey, input.value, doc, res.fetchedAt);
+}
+
+/** Fetch a submission's source link and look for the accepted value on it. */
+export async function checkSubmissionEvidence(
+  db: Queryable,
+  input: {
+    url: string;
+    clubId: string;
+    fieldKey: FieldKey;
+    value: unknown;
+    fetcher: SourceFetcher;
+    store: SnapshotStore;
+  },
+): Promise<EvidenceCheck> {
+  const page = await fetchSubmittedPage(db, input);
+  if (!page.ok) return page.check;
+  const { doc, base } = page;
+  const found = findValueOnPage(input.fieldKey, input.value, doc, page.fetchedAt);
   if (!found) return { ...base, status: "not_found", reason: "the page doesn't state this value" };
   if ("notCheckable" in found) return { ...base, status: "not_checkable", reason: found.notCheckable };
   return { ...base, status: "corroborated", reason: "the page states this value", quote: found.quote };

@@ -104,9 +104,9 @@ pnpm ingest:stats
 ## Routine refresh
 
 ```bash
-scripts/refresh.sh --no-publish   # crawl what's due, LLM on changed pages ($1 cap), audit fact/recruiting fixes, reconcile
+scripts/refresh.sh --no-publish   # form answers that fill blanks, crawl what's due, LLM on changed pages ($1 cap), audit fact/recruiting fixes, reconcile
 pnpm hci audit                    # review the rest (links, categories); --apply for high-confidence fixes
-pnpm hci submissions import ~/Downloads/responses.csv && pnpm hci submissions list   # docs/contributions.md
+pnpm hci submissions list          # answers that waited for a person (refresh.sh pulls and auto-accepts the rest; docs/contributions.md)
 ```
 
 ## Check, build, publish

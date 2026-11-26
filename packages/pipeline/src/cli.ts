@@ -70,7 +70,9 @@ import {
   rejectSubmission,
   showSubmission,
   submissionStats,
+  type ImportResult,
 } from "./stages/submissions";
+import { autoAcceptSubmissions, pullSubmissions, type AutoDecision } from "./stages/submissions-auto";
 import { runWebDiscovery } from "./stages/web-discovery";
 import { recheckFoundSites, runFindInstagram, runFindSites } from "./stages/find-sites";
 import { BraveSearchProvider, DEFAULT_MAX_PAID_QUERIES, WordPressSearchProvider } from "./sites/search";
@@ -240,7 +242,11 @@ Paid search (Brave; prepaid credit)
                                    press skips clubs already searched, so reruns cost nothing.
   press --refresh                  Search again for clubs already searched this year
 
-Community submissions (ADRs 0027, 0035). <id> may be the last 8 characters, as listed.
+Community submissions (ADRs 0027, 0035, 0052). <id> may be the last 8 characters, as listed.
+  submissions pull [--dry-run] [--no-auto]         Read new form responses from SUBMISSIONS_FEED_URL, import them,
+                                   then put live every answer that only fills a blank (ADR 0052);
+                                   the rest wait. HCI_AUTO_ACCEPT=off imports only
+  submissions auto [--dry-run]     The automatic accept alone, over every pending submission
   submissions import <responses.csv> [--dry-run]   Queue form responses (CSV export) as pending, one proposed
                                    field per answered template line; personal columns, emails and phones dropped
   submissions list [--status=pending|accepted|partially_accepted|rejected|spam|all]
@@ -301,6 +307,7 @@ async function main() {
       "llm-dry-run": { type: "boolean", default: false },
       budget: { type: "string" },
       "dry-run": { type: "boolean", default: false },
+      "no-auto": { type: "boolean", default: false },
       diff: { type: "boolean", default: false },
       diagnose: { type: "boolean", default: false },
       candidates: { type: "boolean", default: false },
@@ -615,10 +622,7 @@ async function main() {
           }
         };
         const show = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v));
-        if (sub === "import") {
-          if (!arg) throw new Error("usage: submissions import <responses.csv> [--dry-run]");
-          const file = resolve(process.env.INIT_CWD ?? process.cwd(), arg);
-          const r = await importSubmissions(db, readFileSync(file, "utf8"), { dryRun: values["dry-run"], now });
+        const printImport = (r: ImportResult) => {
           console.log(
             `${values["dry-run"] ? "[dry-run] " : ""}Imported ${r.imported} (${r.proposals} proposed fields); ${r.duplicates} already imported; ${r.nearDuplicates} repeat an earlier submission`,
           );
@@ -627,6 +631,56 @@ async function main() {
           if (r.redactions) console.log(`Email addresses / phone numbers removed from answers: ${r.redactions}`);
           for (const u of r.unmatched)
             console.log(`No club match for "${u.text}"${u.suggestion ? ` — did you mean ${u.suggestion}?` : ""}`);
+        };
+        const printDecisions = (ds: AutoDecision[]) => {
+          const accepted = ds.filter((d) => d.outcome === "accepted");
+          const waiting = ds.filter((d) => d.outcome === "waiting");
+          console.log(
+            `${values["dry-run"] ? "[dry-run] " : ""}Went live on their own: ${accepted.length}; waiting for a person: ${waiting.length}`,
+          );
+          for (const d of accepted) console.log(`  ✓ ${d.slug} ${d.fieldKey} = ${show(d.value)} (${d.reason})`);
+          for (const d of waiting)
+            console.log(
+              `  · ${shortId(d.submissionId)} ${d.slug ?? "(no club)"} ${d.fieldKey}${d.value === null ? "" : ` = ${show(d.value)}`}: ${d.reason}`,
+            );
+          if (waiting.length) console.log("  Review: pnpm hci submissions show <id>");
+        };
+        const autoOff = /^(off|0|false|no)$/i.test((env.HCI_AUTO_ACCEPT ?? "").trim());
+        if (sub === "pull") {
+          if (!env.SUBMISSIONS_FEED_URL) {
+            console.log("SUBMISSIONS_FEED_URL isn't set; nothing pulled (setup: docs/contributions.md)");
+            break;
+          }
+          const r = await pullSubmissions(db, {
+            feedUrl: env.SUBMISSIONS_FEED_URL,
+            now,
+            fetcher: liveFetcher,
+            store,
+            auto: !autoOff && !values["no-auto"],
+            ...(values["dry-run"] ? { dryRun: true } : {}),
+          });
+          printImport(r.imported);
+          if (values["dry-run"] && r.imported.imported > 0)
+            console.log("Dry run: answers in new responses are judged on a real run (they aren't stored yet)");
+          if (autoOff) console.log("HCI_AUTO_ACCEPT=off: imported only; every answer waits for a person");
+          else if (!values["no-auto"]) printDecisions(r.decisions);
+        } else if (sub === "auto") {
+          if (autoOff) {
+            console.log("HCI_AUTO_ACCEPT=off: nothing accepted");
+            break;
+          }
+          printDecisions(
+            await autoAcceptSubmissions(db, {
+              now,
+              fetcher: liveFetcher,
+              store,
+              ...(values["dry-run"] ? { dryRun: true } : {}),
+            }),
+          );
+        } else if (sub === "import") {
+          if (!arg) throw new Error("usage: submissions import <responses.csv> [--dry-run]");
+          const file = resolve(process.env.INIT_CWD ?? process.cwd(), arg);
+          printImport(await importSubmissions(db, readFileSync(file, "utf8"), { dryRun: values["dry-run"], now }));
         } else if (sub === "list") {
           const statuses = ["pending", "accepted", "partially_accepted", "rejected", "spam", "all"] as const;
           const status = statuses.find((x) => x === (values.status ?? "pending"));
@@ -762,7 +816,9 @@ async function main() {
             "pending, no club match": s.unmatched,
           });
         } else
-          throw new Error("usage: submissions import|list|show|accept|accept-field|reject-field|reject|match|stats");
+          throw new Error(
+            "usage: submissions pull|auto|import|list|show|accept|accept-field|reject-field|reject|match|stats",
+          );
         break;
       }
       case "import-soco": {
@@ -919,7 +975,9 @@ async function main() {
           { db, fetcher: liveFetcher, store, logger },
           {
             dryRun: values["dry-run"],
-            ...(only ? { entries: CURATED_CLUBS.filter((e) => (e.slug && only.has(e.slug)) || only.has(nameKey(e.name))) } : {}),
+            ...(only
+              ? { entries: CURATED_CLUBS.filter((e) => (e.slug && only.has(e.slug)) || only.has(nameKey(e.name))) }
+              : {}),
           },
         );
         console.log(`\nRun ${result.runId}${values["dry-run"] ? " [dry-run]" : ""}`);

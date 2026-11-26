@@ -25,7 +25,7 @@ const QUERY_PII = /[?&](email|e-mail|phone|tel|firstname|first_name|lastname|las
 const TEXT = new Set([".html", ".json", ".txt", ".xml", ".js", ".rsc", ".map", ".css"]);
 /** Credentials and connection strings that must never reach a public file. */
 const SECRET =
-  /\b(sk-ant-[A-Za-z0-9_-]{8,}|BSA[A-Za-z0-9_-]{20,}|(ANTHROPIC_API_KEY|BRAVE_SEARCH_API_KEY|DATABASE_URL)\s*[=:]\s*\S+|postgres(ql)?:\/\/[^\s"'<]+)/g;
+  /\b(sk-ant-[A-Za-z0-9_-]{8,}|BSA[A-Za-z0-9_-]{20,}|(ANTHROPIC_API_KEY|BRAVE_SEARCH_API_KEY|DATABASE_URL|SUBMISSIONS_FEED_URL)\s*[=:]\s*\S+|postgres(ql)?:\/\/[^\s"'<]+|script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec\?key=[A-Za-z0-9]+)/g;
 /** Paths on the machine that built the site (a sign of leaked build or debug output). */
 const LOCAL_PATH = /(\/Users\/[A-Za-z0-9._-]+\/|\/private\/tmp\/|\/home\/[A-Za-z0-9._-]+\/|[A-Z]:\\\\Users\\\\)/g;
 /** An evidence quote with text, as JSON or as JSON escaped inside an inline RSC script. */

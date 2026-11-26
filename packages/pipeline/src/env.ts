@@ -19,6 +19,11 @@ const PipelineEnv = z.object({
   HCI_PAID_APIS: z.string().optional(),
   /** `off` (or 0/false/no) stops `instagram-followers` from reading Instagram (ADR 0046 amendment). */
   HCI_INSTAGRAM: z.string().optional(),
+  /** The form's responses feed (Apps Script web app URL with `?key=`); a secret (ADR 0052). */
+  // Checked (https, never logged) where it is fetched, so a typo never stops every other command.
+  SUBMISSIONS_FEED_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
+  /** `off` (or 0/false/no): `submissions pull` imports only; nothing goes live without a person. */
+  HCI_AUTO_ACCEPT: z.string().optional(),
 });
 
 export function pipelineEnv() {

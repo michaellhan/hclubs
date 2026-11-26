@@ -467,6 +467,77 @@ async function settle(db: Queryable, sub: SubmissionRow, actor: string, now: Dat
   return status;
 }
 
+/**
+ * What a field shows for a club now, and with a community claim for `value` added: the
+ * conflict check behind every accept, manual or automatic.
+ */
+export async function previewCommunityValue(
+  db: Queryable,
+  input: {
+    clubId: string;
+    fieldKey: FieldKey;
+    value: unknown;
+    normalized: unknown;
+    termKey: string | null;
+    submittedAt: Date;
+    now: Date;
+  },
+) {
+  const field = getField(input.fieldKey);
+  const [cycle] =
+    field.subjectType === "recruiting_cycle" && input.termKey
+      ? await db
+          .select({ id: schema.recruitingCycle.id })
+          .from(schema.recruitingCycle)
+          .where(
+            and(
+              eq(schema.recruitingCycle.clubId, input.clubId),
+              eq(schema.recruitingCycle.termKey, input.termKey),
+              eq(schema.recruitingCycle.track, "main"),
+            ),
+          )
+      : [];
+  const hypothetical: ClaimInput = {
+    id: "~submission-preview",
+    fieldKey: input.fieldKey,
+    value: input.value,
+    normalizedValue: input.normalized,
+    assertionKind: "user_reported",
+    status: "active",
+    termKey: input.termKey,
+    validFrom: null,
+    validUntil: null,
+    asOfDate: null,
+    evidence: [
+      {
+        sourceId: "~submission",
+        sourceType: "student_submission",
+        trustTier: 9,
+        sourceUrl: SUBMISSION_SOURCE_URL,
+        sourceTitle: null,
+        isFixture: false,
+        extractionMethod: "user_submission",
+        isDirect: true,
+        confidence: computeConfidence({
+          sourceType: "student_submission",
+          extractionMethod: "user_submission",
+          isDirect: true,
+        }),
+        observedAt: input.submittedAt,
+        quote: null,
+      },
+    ],
+  };
+  const preview = await previewFieldResolution(db, {
+    clubId: input.clubId,
+    fieldKey: input.fieldKey,
+    cycleId: cycle?.id ?? null,
+    extra: hypothetical,
+    now: input.now,
+  });
+  return { preview, hypothetical };
+}
+
 const valueKey = (v: ResolvedValue | null | undefined) => (v ? stableStringify(v.value) : null);
 
 export interface AcceptResult {
@@ -604,56 +675,13 @@ export async function acceptProposal(
     });
 
   // 2. Would the community value replace one shown from a real source?
-  const [cycle] =
-    field.subjectType === "recruiting_cycle" && termKey
-      ? await db
-          .select({ id: schema.recruitingCycle.id })
-          .from(schema.recruitingCycle)
-          .where(
-            and(
-              eq(schema.recruitingCycle.clubId, clubId),
-              eq(schema.recruitingCycle.termKey, termKey),
-              eq(schema.recruitingCycle.track, "main"),
-            ),
-          )
-      : [];
-  const communityConfidence = computeConfidence({
-    sourceType: "student_submission",
-    extractionMethod: "user_submission",
-    isDirect: true,
-  });
-  const hypothetical: ClaimInput = {
-    id: "~submission-preview",
-    fieldKey,
-    value: parsed.value,
-    normalizedValue: parsed.normalized,
-    assertionKind: "user_reported",
-    status: "active",
-    termKey,
-    validFrom: null,
-    validUntil: null,
-    asOfDate: null,
-    evidence: [
-      {
-        sourceId: "~submission",
-        sourceType: "student_submission",
-        trustTier: 9,
-        sourceUrl: SUBMISSION_SOURCE_URL,
-        sourceTitle: null,
-        isFixture: false,
-        extractionMethod: "user_submission",
-        isDirect: true,
-        confidence: communityConfidence,
-        observedAt: submittedAt,
-        quote: null,
-      },
-    ],
-  };
-  const preview = await previewFieldResolution(db, {
+  const { preview, hypothetical } = await previewCommunityValue(db, {
     clubId,
     fieldKey,
-    cycleId: cycle?.id ?? null,
-    extra: hypothetical,
+    value: parsed.value,
+    normalized: parsed.normalized,
+    termKey,
+    submittedAt,
     now: input.now,
   });
   const before = preview.before.current;
