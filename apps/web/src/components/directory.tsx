@@ -290,7 +290,7 @@ function RelatedToOne({
   const similar = engine.similarClubs(club, all, { limit: 5, isLeaf });
   if (!similar.length) return null;
   return (
-    <section aria-label="Related clubs" className="space-y-2">
+    <section aria-label="Related clubs" className="space-y-3 pt-8">
       <h2 className="text-sm font-medium text-stone-700 dark:text-stone-300">Clubs like {club.name}</h2>
       <ul className="hc-list">
         {similar.map((s) => (
