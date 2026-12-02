@@ -1,0 +1,16 @@
+[
+  {
+    "slug": "harmony-mentoring",
+    "url": "https://harmonymentoring.org",
+    "facts": [
+      {
+        "field": "club.hours_per_week",
+        "value": {
+          "min": 1,
+          "max": null
+        },
+        "quote": "HARMONY volunteers dedicate at least one hour each week to providing the highest quality instruction to their mentees."
+      }
+    ]
+  }
+]

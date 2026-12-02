@@ -64,8 +64,26 @@ const POSTHOG_LOADER = `!function(t,e){var o,n,p,r;e.__SV||(window.posthog&&wind
 function PostHog({ apiKey }: { apiKey: string }) {
   // Only the first run may load PostHog. The <Script> id must not be "posthog": an element with that id would
   // show up as window.posthog (named access) and the loader would mistake it for PostHog.
-  const init = `if (!window.__hclubsPostHog) {
+  //
+  // Bots: PostHog loads only after a real input (a mouse move, tap, key press or wheel; trusted events only),
+  // never under automation (navigator.webdriver). On 2026-12-02 a headless browser on rotating proxies
+  // loaded one page each from ~550 addresses and left without touching anything; those visits no
+  // longer count as visitors. A real visitor's first move loads it, and the page view it sends is the
+  // page they are on.
+  const init = `if (!window.__hclubsPostHog && !navigator.webdriver) {
 window.__hclubsPostHog = true;
+(function () {
+  var started = false;
+  var kinds = ["pointermove", "pointerdown", "touchstart", "keydown", "wheel"];
+  function onInput(e) {
+    if (started || !e.isTrusted) return;
+    started = true;
+    kinds.forEach(function (k) { removeEventListener(k, onInput, true); });
+    start();
+  }
+  kinds.forEach(function (k) { addEventListener(k, onInput, { capture: true, passive: true }); });
+})();
+function start() {
 ${POSTHOG_LOADER}
 (function () {
   function scrub(v) {
@@ -96,6 +114,7 @@ ${POSTHOG_LOADER}
   });
   posthog.register({ site: "hclubs" });
 })();
+}
 }`;
   return <Script id="posthog-init" strategy="afterInteractive" dangerouslySetInnerHTML={{ __html: init }} />;
 }
